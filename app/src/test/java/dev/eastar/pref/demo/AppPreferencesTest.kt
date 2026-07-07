@@ -31,6 +31,12 @@ class AppPreferencesTest {
         assertThat(AppPreferences.pushEnabled).isFalse()
     }
 
+    @Test fun `float 기본값과 저장값`() {
+        assertThat(AppPreferences.volume).isEqualTo(1.0f)
+        AppPreferences.volume = 0.5f
+        assertThat(AppPreferences.volume).isEqualTo(0.5f)
+    }
+
     @Test fun `contains와 remove가 동작한다`() {
         assertThat(AppPreferences.containsSharePush()).isFalse()
         AppPreferences.sharePush = true

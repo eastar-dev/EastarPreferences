@@ -3,6 +3,7 @@ package dev.eastar.pref.processor
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
 import dev.eastar.pref.annotation.Flow
+import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
 import dev.eastar.pref.annotation.Key
 import dev.eastar.pref.annotation.LongDefault
@@ -22,6 +23,7 @@ import com.squareup.kotlinpoet.BOOLEAN
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
+import com.squareup.kotlinpoet.FLOAT
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.INT
 import com.squareup.kotlinpoet.KModifier
@@ -211,6 +213,7 @@ class SharedPreferencesGenerator(
             Kind.BOOLEAN -> CodeBlock.of("return prefs.getBoolean(%L, %L)", keyRef, model.defaultLiteral)
             Kind.INT -> CodeBlock.of("return prefs.getInt(%L, %L)", keyRef, model.defaultLiteral)
             Kind.LONG -> CodeBlock.of("return prefs.getLong(%L, %L)", keyRef, model.defaultLiteral)
+            Kind.FLOAT -> CodeBlock.of("return prefs.getFloat(%L, %L)", keyRef, model.defaultLiteral)
             Kind.STRING_NONNULL ->
                 CodeBlock.of("return prefs.getString(%L, %L) ?: %L", keyRef, model.defaultLiteral, model.defaultLiteral)
             Kind.STRING_NULLABLE -> CodeBlock.of("return prefs.getString(%L, null)", keyRef)
@@ -219,6 +222,7 @@ class SharedPreferencesGenerator(
             Kind.BOOLEAN -> "putBoolean"
             Kind.INT -> "putInt"
             Kind.LONG -> "putLong"
+            Kind.FLOAT -> "putFloat"
             Kind.STRING_NONNULL, Kind.STRING_NULLABLE -> "putString"
         }
         return PropertySpec.builder(model.name, model.typeName)
@@ -300,6 +304,7 @@ class SharedPreferencesGenerator(
             "kotlin.Boolean" -> builder.addStatement("return prefs.getBoolean(%L, %L)", keyExpr, defaultArg ?: "false")
             "kotlin.Int" -> builder.addStatement("return prefs.getInt(%L, %L)", keyExpr, defaultArg ?: "0")
             "kotlin.Long" -> builder.addStatement("return prefs.getLong(%L, %L)", keyExpr, defaultArg ?: "0L")
+            "kotlin.Float" -> builder.addStatement("return prefs.getFloat(%L, %L)", keyExpr, defaultArg ?: "0f")
             "kotlin.String" -> if (returnType.isMarkedNullable) {
                 builder.addStatement("return prefs.getString(%L, %L)", keyExpr, defaultArg ?: "null")
             } else {
@@ -349,6 +354,12 @@ class SharedPreferencesGenerator(
                 Triple(Kind.LONG, LONG, CodeBlock.of("%L", "${value}L"))
             }
 
+            "kotlin.Float" -> {
+                // @FloatDefault 미지정 시 0f.
+                val value = (prop.annotation(SHORT_FLOAT_DEFAULT)?.arg("value") as? Number)?.toFloat() ?: 0f
+                Triple(Kind.FLOAT, FLOAT, CodeBlock.of("%L", "${value}f"))
+            }
+
             "kotlin.String" -> {
                 if (nullable) {
                     // String? → 기본값 null. (@StringDefault 를 줘도 nullable 이므로 무시)
@@ -392,7 +403,7 @@ class SharedPreferencesGenerator(
         val flow: Boolean,
     )
 
-    private enum class Kind { BOOLEAN, INT, LONG, STRING_NONNULL, STRING_NULLABLE }
+    private enum class Kind { BOOLEAN, INT, LONG, FLOAT, STRING_NONNULL, STRING_NULLABLE }
 
     companion object {
         private val SHORT_PREFERENCES = Preferences::class.simpleName!!
@@ -404,6 +415,7 @@ class SharedPreferencesGenerator(
         private val SHORT_STRING_DEFAULT = StringDefault::class.simpleName!!
         private val SHORT_LONG_DEFAULT = LongDefault::class.simpleName!!
         private val SHORT_BOOLEAN_DEFAULT = BooleanDefault::class.simpleName!!
+        private val SHORT_FLOAT_DEFAULT = FloatDefault::class.simpleName!!
 
         private val SHARED_PREFERENCES = ClassName("android.content", "SharedPreferences")
         private val CHANGE_LISTENER = SHARED_PREFERENCES.nestedClass("OnSharedPreferenceChangeListener")
@@ -419,12 +431,13 @@ class SharedPreferencesGenerator(
     }
 }
 
-/** 지원 타입(Boolean/Int/Long/String/Unit)을 KotlinPoet TypeName 으로. 미지원이면 null. */
+/** 지원 타입(Boolean/Int/Long/Float/String/Unit)을 KotlinPoet TypeName 으로. 미지원이면 null. */
 private fun KSType.toPrefTypeName(): TypeName? {
     val base = when (declaration.qualifiedName?.asString()) {
         "kotlin.Boolean" -> BOOLEAN
         "kotlin.Int" -> INT
         "kotlin.Long" -> LONG
+        "kotlin.Float" -> FLOAT
         "kotlin.String" -> STRING
         "kotlin.Unit" -> UNIT
         else -> return null
@@ -437,6 +450,7 @@ private fun KSType.toPutFunction(): String? = when (declaration.qualifiedName?.a
     "kotlin.Boolean" -> "putBoolean"
     "kotlin.Int" -> "putInt"
     "kotlin.Long" -> "putLong"
+    "kotlin.Float" -> "putFloat"
     "kotlin.String" -> "putString"
     else -> null
 }

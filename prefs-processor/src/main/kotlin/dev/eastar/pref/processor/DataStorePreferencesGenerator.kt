@@ -3,6 +3,7 @@ package dev.eastar.pref.processor
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
 import dev.eastar.pref.annotation.DataStore
+import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
 import dev.eastar.pref.annotation.Key
 import dev.eastar.pref.annotation.LongDefault
@@ -23,6 +24,7 @@ import com.squareup.kotlinpoet.BOOLEAN
 import com.squareup.kotlinpoet.ClassName
 import com.squareup.kotlinpoet.CodeBlock
 import com.squareup.kotlinpoet.FileSpec
+import com.squareup.kotlinpoet.FLOAT
 import com.squareup.kotlinpoet.FunSpec
 import com.squareup.kotlinpoet.INT
 import com.squareup.kotlinpoet.KModifier
@@ -470,6 +472,11 @@ class DataStorePreferencesGenerator(
                 Triple(LONG as TypeName, LONG_KEY, CodeBlock.of("%L", "${value}L"))
             }
 
+            "kotlin.Float" -> {
+                val value = (defaultNode?.annotation(SHORT_FLOAT_DEFAULT)?.arg("value") as? Number)?.toFloat() ?: 0f
+                Triple(FLOAT as TypeName, FLOAT_KEY, CodeBlock.of("%L", "${value}f"))
+            }
+
             "kotlin.String" -> if (nullable) {
                 // Flow<String?> → 기본값 null. (@StringDefault 를 줘도 nullable 이므로 무시)
                 if (defaultNode?.annotation(SHORT_STRING_DEFAULT) != null) {
@@ -544,8 +551,11 @@ class DataStorePreferencesGenerator(
         private val SHORT_STRING_DEFAULT = StringDefault::class.simpleName!!
         private val SHORT_LONG_DEFAULT = LongDefault::class.simpleName!!
         private val SHORT_BOOLEAN_DEFAULT = BooleanDefault::class.simpleName!!
+        private val SHORT_FLOAT_DEFAULT = FloatDefault::class.simpleName!!
         private val DEFAULT_ANNOTATIONS =
-            listOf(SHORT_INT_DEFAULT, SHORT_STRING_DEFAULT, SHORT_LONG_DEFAULT, SHORT_BOOLEAN_DEFAULT)
+            listOf(SHORT_INT_DEFAULT, SHORT_STRING_DEFAULT, SHORT_LONG_DEFAULT, SHORT_BOOLEAN_DEFAULT, SHORT_FLOAT_DEFAULT)
+
+        private val FLOAT_KEY = MemberName("androidx.datastore.preferences.core", "floatPreferencesKey")
 
         private val DATASTORE_RUNTIME = ClassName("dev.eastar.pref.runtime", "DataStoreRuntime")
         private val PREFERENCES = ClassName("androidx.datastore.preferences.core", "Preferences")

@@ -3,6 +3,7 @@ package dev.eastar.pref.demo
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
 import dev.eastar.pref.annotation.Flow
+import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
 import dev.eastar.pref.annotation.Key
 import dev.eastar.pref.annotation.LongDefault
@@ -23,6 +24,9 @@ interface App {
 
     @LongDefault(0)
     var lastSync: Long
+
+    @FloatDefault(1.0f)
+    var volume: Float
 
     @Flow
     @BooleanDefault(true)
