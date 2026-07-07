@@ -2,6 +2,7 @@ package dev.eastar.pref.processor
 
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
+import dev.eastar.pref.annotation.EnumDefault
 import dev.eastar.pref.annotation.Flow
 import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
@@ -15,6 +16,7 @@ import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
 import com.google.devtools.ksp.symbol.KSPropertyDeclaration
@@ -210,33 +212,64 @@ class SharedPreferencesGenerator(
 
     private fun buildProperty(model: PropertyModel): PropertySpec {
         val keyRef = CodeBlock.of("%S", model.key)
-        val readBlock = when (model.kind) {
-            Kind.BOOLEAN -> CodeBlock.of("return prefs.getBoolean(%L, %L)", keyRef, model.defaultLiteral)
-            Kind.INT -> CodeBlock.of("return prefs.getInt(%L, %L)", keyRef, model.defaultLiteral)
-            Kind.LONG -> CodeBlock.of("return prefs.getLong(%L, %L)", keyRef, model.defaultLiteral)
-            Kind.FLOAT -> CodeBlock.of("return prefs.getFloat(%L, %L)", keyRef, model.defaultLiteral)
-            Kind.STRING_NONNULL ->
-                CodeBlock.of("return prefs.getString(%L, %L) ?: %L", keyRef, model.defaultLiteral, model.defaultLiteral)
-            Kind.STRING_NULLABLE -> CodeBlock.of("return prefs.getString(%L, null)", keyRef)
-            Kind.STRING_SET -> CodeBlock.of("return prefs.getStringSet(%L, emptySet()) ?: emptySet()", keyRef)
-            Kind.STRING_SET_NULLABLE -> CodeBlock.of("return prefs.getStringSet(%L, null)", keyRef)
-        }
-        val putFunction = when (model.kind) {
-            Kind.BOOLEAN -> "putBoolean"
-            Kind.INT -> "putInt"
-            Kind.LONG -> "putLong"
-            Kind.FLOAT -> "putFloat"
-            Kind.STRING_NONNULL, Kind.STRING_NULLABLE -> "putString"
-            Kind.STRING_SET, Kind.STRING_SET_NULLABLE -> "putStringSet"
+        val getterBody: CodeBlock
+        val setterBody: CodeBlock
+        when (model.kind) {
+            Kind.BOOLEAN -> {
+                getterBody = CodeBlock.of("return prefs.getBoolean(%L, %L)", keyRef, model.defaultLiteral)
+                setterBody = CodeBlock.of("prefs.%M { putBoolean(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.INT -> {
+                getterBody = CodeBlock.of("return prefs.getInt(%L, %L)", keyRef, model.defaultLiteral)
+                setterBody = CodeBlock.of("prefs.%M { putInt(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.LONG -> {
+                getterBody = CodeBlock.of("return prefs.getLong(%L, %L)", keyRef, model.defaultLiteral)
+                setterBody = CodeBlock.of("prefs.%M { putLong(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.FLOAT -> {
+                getterBody = CodeBlock.of("return prefs.getFloat(%L, %L)", keyRef, model.defaultLiteral)
+                setterBody = CodeBlock.of("prefs.%M { putFloat(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.STRING_NONNULL -> {
+                getterBody = CodeBlock.of("return prefs.getString(%L, %L) ?: %L", keyRef, model.defaultLiteral, model.defaultLiteral)
+                setterBody = CodeBlock.of("prefs.%M { putString(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.STRING_NULLABLE -> {
+                getterBody = CodeBlock.of("return prefs.getString(%L, null)", keyRef)
+                setterBody = CodeBlock.of("prefs.%M { putString(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.STRING_SET -> {
+                getterBody = CodeBlock.of("return prefs.getStringSet(%L, emptySet()) ?: emptySet()", keyRef)
+                setterBody = CodeBlock.of("prefs.%M { putStringSet(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.STRING_SET_NULLABLE -> {
+                getterBody = CodeBlock.of("return prefs.getStringSet(%L, null)", keyRef)
+                setterBody = CodeBlock.of("prefs.%M { putStringSet(%L, value) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.ENUM_NONNULL -> {
+                getterBody = CodeBlock.of(
+                    "return prefs.getString(%L, null)?.let { runCatching { %T.valueOf(it) }.getOrDefault(%L) } ?: %L",
+                    keyRef, model.enumType, model.defaultLiteral, model.defaultLiteral,
+                )
+                setterBody = CodeBlock.of("prefs.%M { putString(%L, value.name) }", EDIT_MEMBER, keyRef)
+            }
+            Kind.ENUM_NULLABLE -> {
+                getterBody = CodeBlock.of(
+                    "return prefs.getString(%L, null)?.let { runCatching { %T.valueOf(it) }.getOrNull() }",
+                    keyRef, model.enumType,
+                )
+                setterBody = CodeBlock.of("prefs.%M { putString(%L, value?.name) }", EDIT_MEMBER, keyRef)
+            }
         }
         return PropertySpec.builder(model.name, model.typeName)
             .mutable(true)
             .addModifiers(KModifier.OVERRIDE)
-            .getter(FunSpec.getterBuilder().addStatement("%L", readBlock).build())
+            .getter(FunSpec.getterBuilder().addStatement("%L", getterBody).build())
             .setter(
                 FunSpec.setterBuilder()
                     .addParameter("value", model.typeName)
-                    .addStatement("prefs.%M { %L(%L, value) }", EDIT_MEMBER, putFunction, keyRef)
+                    .addStatement("%L", setterBody)
                     .build(),
             )
             .build()
@@ -351,6 +384,26 @@ class SharedPreferencesGenerator(
             return PropertyModel(name, key, kind, if (nullable) setType.copy(nullable = true) else setType, CodeBlock.of(""), contains, remove, flow)
         }
 
+        // enum : name(String) 저장, valueOf 복원(runCatching 폴백).
+        val decl = type.declaration
+        if (decl is KSClassDeclaration && decl.classKind == ClassKind.ENUM_CLASS) {
+            val enumType = ClassName(decl.packageName.asString(), decl.simpleName.asString())
+            if (nullable) {
+                if (prop.annotation(SHORT_ENUM_DEFAULT) != null) {
+                    logger.warn("nullable enum 의 @EnumDefault 는 무시되고 null 이 사용됩니다: $name", prop)
+                }
+                return PropertyModel(name, key, Kind.ENUM_NULLABLE, enumType.copy(nullable = true), CodeBlock.of(""), contains, remove, flow, enumType)
+            }
+            val defaultConst = (prop.annotation(SHORT_ENUM_DEFAULT)?.arg("value") as? String)
+                ?: decl.declarations.filterIsInstance<KSClassDeclaration>()
+                    .firstOrNull { it.classKind == ClassKind.ENUM_ENTRY }?.simpleName?.asString()
+            if (defaultConst == null) {
+                logger.error("enum 에 상수가 없습니다: $name", prop)
+                return null
+            }
+            return PropertyModel(name, key, Kind.ENUM_NONNULL, enumType, CodeBlock.of("%T.%L", enumType, defaultConst), contains, remove, flow, enumType)
+        }
+
         val (kind, typeName, defaultLiteral) = when (qualifiedName) {
             "kotlin.Boolean" -> {
                 // @BooleanDefault 미지정 시 false.
@@ -417,9 +470,10 @@ class SharedPreferencesGenerator(
         val contains: Boolean,
         val remove: Boolean,
         val flow: Boolean,
+        val enumType: ClassName? = null,
     )
 
-    private enum class Kind { BOOLEAN, INT, LONG, FLOAT, STRING_NONNULL, STRING_NULLABLE, STRING_SET, STRING_SET_NULLABLE }
+    private enum class Kind { BOOLEAN, INT, LONG, FLOAT, STRING_NONNULL, STRING_NULLABLE, STRING_SET, STRING_SET_NULLABLE, ENUM_NONNULL, ENUM_NULLABLE }
 
     companion object {
         private val SHORT_PREFERENCES = Preferences::class.simpleName!!
@@ -432,6 +486,7 @@ class SharedPreferencesGenerator(
         private val SHORT_LONG_DEFAULT = LongDefault::class.simpleName!!
         private val SHORT_BOOLEAN_DEFAULT = BooleanDefault::class.simpleName!!
         private val SHORT_FLOAT_DEFAULT = FloatDefault::class.simpleName!!
+        private val SHORT_ENUM_DEFAULT = EnumDefault::class.simpleName!!
 
         private val SHARED_PREFERENCES = ClassName("android.content", "SharedPreferences")
         private val CHANGE_LISTENER = SHARED_PREFERENCES.nestedClass("OnSharedPreferenceChangeListener")

@@ -53,4 +53,19 @@ class AppPreferencesTest {
         assertThat(AppPreferences.recentTags).containsExactly("a", "b")
         assertThat(AppPreferences.favoriteIds).containsExactly("x")
     }
+
+    @Test fun `enum 기본값과 저장값`() {
+        assertThat(AppPreferences.theme).isEqualTo(Theme.SYSTEM)
+        assertThat(AppPreferences.fallbackTheme).isNull()
+        AppPreferences.theme = Theme.DARK
+        AppPreferences.fallbackTheme = Theme.LIGHT
+        assertThat(AppPreferences.theme).isEqualTo(Theme.DARK)
+        assertThat(AppPreferences.fallbackTheme).isEqualTo(Theme.LIGHT)
+    }
+
+    @Test fun `알 수 없는 저장값은 기본값으로 폴백`() {
+        // 잘못된 name 을 직접 심는다 (theme 키에 없는 상수).
+        PrefsRuntime.getSharedPreferences("app").edit().putString("theme", "GARBAGE").apply()
+        assertThat(AppPreferences.theme).isEqualTo(Theme.SYSTEM)
+    }
 }

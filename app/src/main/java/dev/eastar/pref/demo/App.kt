@@ -2,6 +2,7 @@ package dev.eastar.pref.demo
 
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
+import dev.eastar.pref.annotation.EnumDefault
 import dev.eastar.pref.annotation.Flow
 import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
@@ -40,4 +41,8 @@ interface App {
     @Key("recent_tags")
     var recentTags: Set<String>
     var favoriteIds: Set<String>?
+
+    @EnumDefault("SYSTEM")
+    var theme: Theme
+    var fallbackTheme: Theme?
 }
