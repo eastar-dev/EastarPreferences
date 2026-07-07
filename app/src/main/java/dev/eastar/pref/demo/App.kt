@@ -11,7 +11,7 @@ import dev.eastar.pref.annotation.Remove
 import dev.eastar.pref.annotation.StringDefault
 
 @Preferences(name = "app", clear = true)
-interface AppPreferences {
+interface App {
     var nickname: String?
 
     @Key("slideshow_interval")
