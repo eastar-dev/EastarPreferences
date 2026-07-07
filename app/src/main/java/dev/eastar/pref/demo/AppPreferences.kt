@@ -1,0 +1,35 @@
+package dev.eastar.pref.demo
+
+import dev.eastar.pref.annotation.BooleanDefault
+import dev.eastar.pref.annotation.Contains
+import dev.eastar.pref.annotation.Flow
+import dev.eastar.pref.annotation.IntDefault
+import dev.eastar.pref.annotation.Key
+import dev.eastar.pref.annotation.LongDefault
+import dev.eastar.pref.annotation.Preferences
+import dev.eastar.pref.annotation.Remove
+import dev.eastar.pref.annotation.StringDefault
+
+@Preferences(name = "app", clear = true)
+interface AppPreferences {
+    var nickname: String?
+
+    @Key("slideshow_interval")
+    @IntDefault(2000)
+    var slideInterval: Int
+
+    @StringDefault("F")
+    var payment: String
+
+    @LongDefault(0)
+    var lastSync: Long
+
+    @Flow
+    @BooleanDefault(true)
+    var pushEnabled: Boolean
+
+    @Contains
+    @Remove
+    @Key("invite_noti")
+    var sharePush: Boolean
+}

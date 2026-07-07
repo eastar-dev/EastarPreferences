@@ -50,17 +50,9 @@ class SharedPreferencesGenerator(
     fun generate(spec: KSClassDeclaration) {
         val packageName = spec.packageName.asString()
         val simpleName = spec.simpleName.asString()
-        // object명 = spec명. "Preferences"로 끝나지 않으면 "Preferences"를 붙인다.
-        // (AppFirstRun → AppFirstRunPreferences)
-        val objectName = if (simpleName.endsWith("Preferences")) simpleName else simpleName + "Preferences"
-        // spec 이름이 "Preferences"로 끝나면 생성 object명과 같아져 같은 패키지에서 충돌한다.
-        if (objectName == simpleName) {
-            logger.error(
-                "@Preferences interface 이름은 'Preferences'로 끝날 수 없습니다(생성 object명과 충돌): $simpleName",
-                spec,
-            )
-            return
-        }
+        // object명 = spec명 + "Preferences".
+        // (AppPreferences → AppPreferencesPreferences, AppFirstRun → AppFirstRunPreferences)
+        val objectName = simpleName + "Preferences"
         // name 생략(빈 문자열) 시 spec(interface) 이름을 SharedPreferences 파일명으로 사용한다.
         val nameArg = spec.annotation(SHORT_PREFERENCES)?.arg("name") as? String
         val prefsName = nameArg?.takeIf { it.isNotEmpty() } ?: simpleName
