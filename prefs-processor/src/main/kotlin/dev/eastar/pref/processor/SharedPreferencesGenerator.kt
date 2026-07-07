@@ -259,6 +259,7 @@ class SharedPreferencesGenerator(
         val keyName = params.first().name?.asString().orEmpty()
         // 키 = "prefix${첫 파라미터}postfix" 런타임 템플릿. @Key(prefix/postfix) 기본값 "" 라 없으면 빠진다.
         val keyAnnotation = func.annotation(SHORT_KEY)
+        // Kotlin 다중달러 리터럴: KotlinPoet %P 템플릿에 런타임 파라미터 참조 "prefix${키파라미터}postfix" 를 그대로 emit 하기 위한 것. (컴파일타임 보간 아님 — 편집 시 유지)
         val keyExpr = CodeBlock.of("%P", $$"$${(keyAnnotation?.arg("prefix") as? String).orEmpty()}${$$keyName}$${(keyAnnotation?.arg("postfix") as? String).orEmpty()}")
         val returnType = func.returnType?.resolve()
         val returnsUnit = returnType == null || returnType.declaration.qualifiedName?.asString() == "kotlin.Unit"

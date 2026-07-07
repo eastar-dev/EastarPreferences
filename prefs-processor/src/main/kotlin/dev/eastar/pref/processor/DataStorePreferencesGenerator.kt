@@ -52,7 +52,6 @@ import java.io.OutputStreamWriter
  * (접두사 제거로 인한 암묵 키 금지) 프로퍼티는 생략 시 프로퍼티명이 키다.
  * 같은 base 선언들의 키 값은 일치해야 한다. 기본값 애너테이션은 base당 한 선언에만 붙인다.
  * `@DataStore(export = true)`는 `dataStore`를 public으로, `clear = true`는 `suspend fun clear()`를 생성한다.
- * 상세 규칙: doc/specs/dataStorePrefs/01_design.md
  */
 class DataStorePreferencesGenerator(
     private val codeGenerator: CodeGenerator,
