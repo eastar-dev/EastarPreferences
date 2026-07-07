@@ -32,6 +32,7 @@ import com.squareup.kotlinpoet.LONG
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.SET
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
@@ -451,12 +452,13 @@ class DataStorePreferencesGenerator(
         val valueType = typedDecls.first().valueType ?: return null
         val defaultNode = defaultNodes.firstOrNull()
         val nullable = valueType.isMarkedNullable
-        if (nullable && valueType.declaration.qualifiedName?.asString() != "kotlin.String") {
-            logger.error("nullable 타입은 String? 만 지원합니다: $baseName", representative)
+        val qn = valueType.declaration.qualifiedName?.asString()
+        if (nullable && qn != "kotlin.String" && qn != "kotlin.collections.Set") {
+            logger.error("nullable 타입은 String? / Set<String>? 만 지원합니다: $baseName", representative)
             return null
         }
 
-        val (valueTypeName, keyFactory, defaultLiteral) = when (valueType.declaration.qualifiedName?.asString()) {
+        val (valueTypeName, keyFactory, defaultLiteral) = when (qn) {
             "kotlin.Boolean" -> {
                 val value = defaultNode?.annotation(SHORT_BOOLEAN_DEFAULT)?.arg("value") as? Boolean ?: false
                 Triple(BOOLEAN as TypeName, BOOLEAN_KEY, CodeBlock.of("%L", value))
@@ -475,6 +477,20 @@ class DataStorePreferencesGenerator(
             "kotlin.Float" -> {
                 val value = (defaultNode?.annotation(SHORT_FLOAT_DEFAULT)?.arg("value") as? Number)?.toFloat() ?: 0f
                 Triple(FLOAT as TypeName, FLOAT_KEY, CodeBlock.of("%L", "${value}f"))
+            }
+
+            "kotlin.collections.Set" -> {
+                val arg = valueType.arguments.firstOrNull()?.type?.resolve()
+                if (arg?.declaration?.qualifiedName?.asString() != "kotlin.String") {
+                    logger.error("Set 는 Set<String> 만 지원합니다: $baseName", representative)
+                    return null
+                }
+                val setType = SET.parameterizedBy(STRING)
+                if (nullable) {
+                    Triple(setType.copy(nullable = true), STRING_SET_KEY, null)
+                } else {
+                    Triple(setType as TypeName, STRING_SET_KEY, CodeBlock.of("%M()", EMPTY_SET))
+                }
             }
 
             "kotlin.String" -> if (nullable) {
@@ -570,5 +586,7 @@ class DataStorePreferencesGenerator(
         private val INT_KEY = MemberName("androidx.datastore.preferences.core", "intPreferencesKey")
         private val LONG_KEY = MemberName("androidx.datastore.preferences.core", "longPreferencesKey")
         private val STRING_KEY = MemberName("androidx.datastore.preferences.core", "stringPreferencesKey")
+        private val STRING_SET_KEY = MemberName("androidx.datastore.preferences.core", "stringSetPreferencesKey")
+        private val EMPTY_SET = MemberName("kotlin.collections", "emptySet")
     }
 }

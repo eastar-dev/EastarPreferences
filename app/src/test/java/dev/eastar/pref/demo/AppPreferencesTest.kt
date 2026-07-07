@@ -44,4 +44,13 @@ class AppPreferencesTest {
         AppPreferences.removeSharePush()
         assertThat(AppPreferences.containsSharePush()).isFalse()
     }
+
+    @Test fun `stringSet 기본값과 저장값`() {
+        assertThat(AppPreferences.recentTags).isEmpty()
+        assertThat(AppPreferences.favoriteIds).isNull()
+        AppPreferences.recentTags = setOf("a", "b")
+        AppPreferences.favoriteIds = setOf("x")
+        assertThat(AppPreferences.recentTags).containsExactly("a", "b")
+        assertThat(AppPreferences.favoriteIds).containsExactly("x")
+    }
 }

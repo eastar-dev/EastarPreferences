@@ -32,6 +32,7 @@ import com.squareup.kotlinpoet.LambdaTypeName
 import com.squareup.kotlinpoet.MemberName
 import com.squareup.kotlinpoet.ParameterizedTypeName.Companion.parameterizedBy
 import com.squareup.kotlinpoet.PropertySpec
+import com.squareup.kotlinpoet.SET
 import com.squareup.kotlinpoet.STRING
 import com.squareup.kotlinpoet.TypeName
 import com.squareup.kotlinpoet.TypeSpec
@@ -217,6 +218,8 @@ class SharedPreferencesGenerator(
             Kind.STRING_NONNULL ->
                 CodeBlock.of("return prefs.getString(%L, %L) ?: %L", keyRef, model.defaultLiteral, model.defaultLiteral)
             Kind.STRING_NULLABLE -> CodeBlock.of("return prefs.getString(%L, null)", keyRef)
+            Kind.STRING_SET -> CodeBlock.of("return prefs.getStringSet(%L, emptySet()) ?: emptySet()", keyRef)
+            Kind.STRING_SET_NULLABLE -> CodeBlock.of("return prefs.getStringSet(%L, null)", keyRef)
         }
         val putFunction = when (model.kind) {
             Kind.BOOLEAN -> "putBoolean"
@@ -224,6 +227,7 @@ class SharedPreferencesGenerator(
             Kind.LONG -> "putLong"
             Kind.FLOAT -> "putFloat"
             Kind.STRING_NONNULL, Kind.STRING_NULLABLE -> "putString"
+            Kind.STRING_SET, Kind.STRING_SET_NULLABLE -> "putStringSet"
         }
         return PropertySpec.builder(model.name, model.typeName)
             .mutable(true)
@@ -335,6 +339,18 @@ class SharedPreferencesGenerator(
         val remove = prop.annotation(SHORT_REMOVE) != null
         val flow = prop.annotation(SHORT_FLOW) != null
 
+        // Set<String> : getStringSet/putStringSet. non-null 기본 emptySet(), nullable 기본 null.
+        if (qualifiedName == "kotlin.collections.Set") {
+            val arg = type.arguments.firstOrNull()?.type?.resolve()
+            if (arg?.declaration?.qualifiedName?.asString() != "kotlin.String") {
+                logger.error("Set 는 Set<String> 만 지원합니다: $name", prop)
+                return null
+            }
+            val setType = SET.parameterizedBy(STRING)
+            val kind = if (nullable) Kind.STRING_SET_NULLABLE else Kind.STRING_SET
+            return PropertyModel(name, key, kind, if (nullable) setType.copy(nullable = true) else setType, CodeBlock.of(""), contains, remove, flow)
+        }
+
         val (kind, typeName, defaultLiteral) = when (qualifiedName) {
             "kotlin.Boolean" -> {
                 // @BooleanDefault 미지정 시 false.
@@ -403,7 +419,7 @@ class SharedPreferencesGenerator(
         val flow: Boolean,
     )
 
-    private enum class Kind { BOOLEAN, INT, LONG, FLOAT, STRING_NONNULL, STRING_NULLABLE }
+    private enum class Kind { BOOLEAN, INT, LONG, FLOAT, STRING_NONNULL, STRING_NULLABLE, STRING_SET, STRING_SET_NULLABLE }
 
     companion object {
         private val SHORT_PREFERENCES = Preferences::class.simpleName!!

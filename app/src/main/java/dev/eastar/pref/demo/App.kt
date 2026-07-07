@@ -36,4 +36,8 @@ interface App {
     @Remove
     @Key("invite_noti")
     var sharePush: Boolean
+
+    @Key("recent_tags")
+    var recentTags: Set<String>
+    var favoriteIds: Set<String>?
 }
