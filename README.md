@@ -72,7 +72,7 @@ dependencies {
 | `@Contains` | property, function | Generates `contains<Name>(): Boolean`. |
 | `@Remove` | property, function | Generates `remove<Name>()`. |
 | `@IntDefault(value)` | property, function | Default value for `Int`. Missing = 0. |
-| `@StringDefault(value)` | property, function | Default value for non-null `String`. `String?` always defaults to null. |
+| `@StringDefault(value)` | property, function | Default value for non-null `String`. Missing = `""`. `String?` always defaults to null. |
 | `@LongDefault(value)` | property, function | Default value for `Long`. Missing = 0L. |
 | `@BooleanDefault(value)` | property, function | Default value for `Boolean`. Missing = false. |
 | `@FloatDefault(value)` | property, function | Default value for `Float`. Missing = 0f. |
