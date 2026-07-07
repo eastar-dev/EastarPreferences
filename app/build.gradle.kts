@@ -1,9 +1,6 @@
-import java.util.concurrent.TimeUnit
-
 plugins {
     id("com.android.application")
     id("kotlin-android")
-    id("kotlin-kapt")
 }
 
 android {
@@ -36,10 +33,6 @@ android {
     }
 }
 
-configurations.all {
-    resolutionStrategy.cacheChangingModulesFor(0, TimeUnit.SECONDS)
-}
-
 dependencies {
     implementation("androidx.appcompat:appcompat:1.4.2")
     implementation("androidx.core:core-ktx:1.8.0")
@@ -49,15 +42,5 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.3.0")
     androidTestImplementation("androidx.test.espresso:espresso-core:3.7.0")
 
-    kapt(project(":pref_annotation_generator"))
-    implementation(project(":pref_annotation"))
+    implementation(project(":prefs-runtime"))
 }
-
-tasks.whenTaskAdded {
-    if (name == "_kaptRun") {
-        dependsOn("clean")
-        dependsOn("kaptDebugKotlin")
-    }
-}
-
-tasks.register("_kaptRun")
