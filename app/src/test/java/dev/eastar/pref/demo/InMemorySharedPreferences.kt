@@ -48,8 +48,11 @@ class InMemorySharedPreferences : SharedPreferences {
         private val removals = mutableSetOf<String>()
         private var clearAll = false
 
-        override fun putString(key: String?, value: String?) = put(key, value)
-        override fun putStringSet(key: String?, values: MutableSet<String>?) = put(key, values)
+        override fun putString(key: String?, value: String?): SharedPreferences.Editor =
+            if (value == null) remove(key) else put(key, value)
+
+        override fun putStringSet(key: String?, values: MutableSet<String>?): SharedPreferences.Editor =
+            if (values == null) remove(key) else put(key, values)
         override fun putInt(key: String?, value: Int) = put(key, value)
         override fun putLong(key: String?, value: Long) = put(key, value)
         override fun putFloat(key: String?, value: Float) = put(key, value)
