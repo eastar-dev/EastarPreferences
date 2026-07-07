@@ -3,6 +3,7 @@ package dev.eastar.pref.processor
 import dev.eastar.pref.annotation.BooleanDefault
 import dev.eastar.pref.annotation.Contains
 import dev.eastar.pref.annotation.DataStore
+import dev.eastar.pref.annotation.EnumDefault
 import dev.eastar.pref.annotation.FloatDefault
 import dev.eastar.pref.annotation.IntDefault
 import dev.eastar.pref.annotation.Key
@@ -14,6 +15,7 @@ import com.google.devtools.ksp.getDeclaredProperties
 import com.google.devtools.ksp.processing.CodeGenerator
 import com.google.devtools.ksp.processing.Dependencies
 import com.google.devtools.ksp.processing.KSPLogger
+import com.google.devtools.ksp.symbol.ClassKind
 import com.google.devtools.ksp.symbol.KSAnnotated
 import com.google.devtools.ksp.symbol.KSClassDeclaration
 import com.google.devtools.ksp.symbol.KSFunctionDeclaration
@@ -141,18 +143,19 @@ class DataStorePreferencesGenerator(
     /** entry 1개 → 키 상수 + 선언된 facet(flow/get/set/remove/contains)의 override 를 object에 추가한다. */
     private fun addEntry(objectBuilder: TypeSpec.Builder, entry: EntryModel) {
         val keyProperty = entry.baseName + "Key"
-        // 읽기 = it[key] ?: default. nullable String 은 기본값 없이 그대로.
-        val readExpr = if (entry.defaultLiteral == null) {
-            CodeBlock.of("it[%N]", keyProperty)
-        } else {
-            CodeBlock.of("it[%N] ?: %L", keyProperty, entry.defaultLiteral)
+        // enum 은 String 키에 .name 으로 저장하고, 읽을 때 valueOf + runCatching 으로 매핑한다.
+        val readExpr = when {
+            entry.enumType != null && entry.defaultLiteral == null ->
+                CodeBlock.of("it[%N]?.let { name -> runCatching { %T.valueOf(name) }.getOrNull() }", keyProperty, entry.enumType)
+            entry.enumType != null ->
+                CodeBlock.of("it[%N]?.let { name -> runCatching { %T.valueOf(name) }.getOrNull() } ?: %L", keyProperty, entry.enumType, entry.defaultLiteral)
+            entry.defaultLiteral == null -> CodeBlock.of("it[%N]", keyProperty)
+            else -> CodeBlock.of("it[%N] ?: %L", keyProperty, entry.defaultLiteral)
         }
 
+        val storedKeyType = if (entry.enumType != null) STRING else entry.valueTypeName.copy(nullable = false)
         objectBuilder.addProperty(
-            PropertySpec.builder(
-                keyProperty,
-                PREFERENCES_KEY.parameterizedBy(entry.valueTypeName.copy(nullable = false)),
-            )
+            PropertySpec.builder(keyProperty, PREFERENCES_KEY.parameterizedBy(storedKeyType))
                 .addModifiers(KModifier.PRIVATE)
                 .initializer("%M(%S)", entry.keyFactory, entry.key)
                 .build(),
@@ -177,11 +180,11 @@ class DataStorePreferencesGenerator(
         val getterPrefix = if (entry.valueTypeName == BOOLEAN) "is" else "get"
         when {
             entry.get != null -> objectBuilder.addFunction(
-                buildGetter(entry.get.memberName, entry, keyProperty, isOverride = true),
+                buildGetter(entry.get.memberName, entry, keyProperty, isOverride = true, readExpr = readExpr),
             )
 
             entry.flow != null -> objectBuilder.addFunction(
-                buildGetter("$getterPrefix$capitalized", entry, keyProperty, isOverride = false),
+                buildGetter("$getterPrefix$capitalized", entry, keyProperty, isOverride = false, readExpr = readExpr),
             )
         }
         when {
@@ -230,19 +233,18 @@ class DataStorePreferencesGenerator(
             .addStatement("dataStore.%M { it.remove(%N) }", EDIT_MEMBER, keyProperty)
             .build()
 
-    /** getter 생성. flow 가 함께 있으면 flow.first() 로 재사용하고, 없으면 data.first()[key] 로 읽는다. */
+    /** getter 생성. flow 가 함께 있으면 flow.first() 로 재사용하고, 없으면 data.first() 에 readExpr 적용. */
     private fun buildGetter(
         name: String,
         entry: EntryModel,
         keyProperty: String,
         isOverride: Boolean,
+        readExpr: CodeBlock,
     ): FunSpec {
         val body = if (entry.flow != null) {
             CodeBlock.of("return %N.%M()", entry.flow.memberName, FIRST_MEMBER)
-        } else if (entry.defaultLiteral == null) {
-            CodeBlock.of("return dataStore.data.%M()[%N]", FIRST_MEMBER, keyProperty)
         } else {
-            CodeBlock.of("return dataStore.data.%M()[%N] ?: %L", FIRST_MEMBER, keyProperty, entry.defaultLiteral)
+            CodeBlock.of("return dataStore.data.%M().let { %L }", FIRST_MEMBER, readExpr)
         }
         return FunSpec.builder(name)
             .addModifiers(KModifier.SUSPEND)
@@ -252,7 +254,7 @@ class DataStorePreferencesGenerator(
             .build()
     }
 
-    /** setter 본문 생성. nullable 값의 null 은 키 삭제로 처리한다(DataStore 는 null 저장 불가). */
+    /** setter 본문 생성. nullable 값의 null 은 키 삭제로 처리한다(DataStore 는 null 저장 불가). enum 은 .name 으로 저장. */
     private fun buildSetter(
         name: String,
         param: String,
@@ -264,13 +266,15 @@ class DataStorePreferencesGenerator(
         .apply { if (isOverride) addModifiers(KModifier.OVERRIDE) }
         .addParameter(param, entry.valueTypeName)
         .apply {
+            val stored = if (entry.enumType != null) "$param.name" else param
             if (entry.valueTypeName.isNullable) {
+                val storedNullable = if (entry.enumType != null) "$param?.name" else param
                 addStatement(
-                    "dataStore.%M { if (%N == null) it.remove(%N) else it[%N] = %N }",
-                    EDIT_MEMBER, param, keyProperty, keyProperty, param,
+                    "dataStore.%M { if (%N == null) it.remove(%N) else it[%N] = %L }",
+                    EDIT_MEMBER, param, keyProperty, keyProperty, storedNullable,
                 )
             } else {
-                addStatement("dataStore.%M { it[%N] = %N }", EDIT_MEMBER, keyProperty, param)
+                addStatement("dataStore.%M { it[%N] = %L }", EDIT_MEMBER, keyProperty, stored)
             }
         }
         .build()
@@ -452,6 +456,42 @@ class DataStorePreferencesGenerator(
         val valueType = typedDecls.first().valueType ?: return null
         val defaultNode = defaultNodes.firstOrNull()
         val nullable = valueType.isMarkedNullable
+
+        val enumDecl = valueType.declaration as? KSClassDeclaration
+        if (enumDecl != null && enumDecl.classKind == ClassKind.ENUM_CLASS) {
+            val enumType = ClassName(enumDecl.packageName.asString(), enumDecl.simpleName.asString())
+            val defaultLiteral = if (nullable) {
+                if (defaultNode?.annotation(SHORT_ENUM_DEFAULT) != null) {
+                    logger.warn("nullable enum 의 @EnumDefault 는 무시되고 null 이 사용됩니다: $baseName", defaultNode)
+                }
+                null
+            } else {
+                val const = (defaultNode?.annotation(SHORT_ENUM_DEFAULT)?.arg("value") as? String)
+                    ?: enumDecl.declarations.filterIsInstance<KSClassDeclaration>()
+                        .firstOrNull { it.classKind == ClassKind.ENUM_ENTRY }?.simpleName?.asString()
+                if (const == null) {
+                    logger.error("enum 에 상수가 없습니다: $baseName", representative)
+                    return null
+                }
+                CodeBlock.of("%T.%L", enumType, const)
+            }
+            return EntryModel(
+                baseName = baseName,
+                key = key,
+                valueTypeName = if (nullable) enumType.copy(nullable = true) else enumType,
+                keyFactory = STRING_KEY,
+                defaultLiteral = defaultLiteral,
+                flow = decls.firstOrNull { it.facet == Facet.FLOW },
+                get = decls.firstOrNull { it.facet == Facet.GET },
+                set = decls.firstOrNull { it.facet == Facet.SET },
+                contains = decls.firstOrNull { it.facet == Facet.CONTAINS },
+                remove = decls.firstOrNull { it.facet == Facet.REMOVE },
+                containsMarker = decls.any { it.node.annotation(SHORT_CONTAINS) != null },
+                removeMarker = decls.any { it.node.annotation(SHORT_REMOVE) != null },
+                enumType = enumType,
+            )
+        }
+
         val qn = valueType.declaration.qualifiedName?.asString()
         if (nullable && qn != "kotlin.String" && qn != "kotlin.collections.Set") {
             logger.error("nullable 타입은 String? / Set<String>? 만 지원합니다: $baseName", representative)
@@ -554,6 +594,7 @@ class DataStorePreferencesGenerator(
         val remove: Declaration?,
         val containsMarker: Boolean,
         val removeMarker: Boolean,
+        val enumType: ClassName? = null,
     )
 
     private enum class Facet { FLOW, GET, SET, REMOVE, CONTAINS }
@@ -568,8 +609,9 @@ class DataStorePreferencesGenerator(
         private val SHORT_LONG_DEFAULT = LongDefault::class.simpleName!!
         private val SHORT_BOOLEAN_DEFAULT = BooleanDefault::class.simpleName!!
         private val SHORT_FLOAT_DEFAULT = FloatDefault::class.simpleName!!
+        private val SHORT_ENUM_DEFAULT = EnumDefault::class.simpleName!!
         private val DEFAULT_ANNOTATIONS =
-            listOf(SHORT_INT_DEFAULT, SHORT_STRING_DEFAULT, SHORT_LONG_DEFAULT, SHORT_BOOLEAN_DEFAULT, SHORT_FLOAT_DEFAULT)
+            listOf(SHORT_INT_DEFAULT, SHORT_STRING_DEFAULT, SHORT_LONG_DEFAULT, SHORT_BOOLEAN_DEFAULT, SHORT_FLOAT_DEFAULT, SHORT_ENUM_DEFAULT)
 
         private val FLOAT_KEY = MemberName("androidx.datastore.preferences.core", "floatPreferencesKey")
 

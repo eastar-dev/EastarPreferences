@@ -38,6 +38,7 @@ dependencies {
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 tasks.withType<Test> { useJUnitPlatform() }
