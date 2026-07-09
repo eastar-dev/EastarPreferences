@@ -1,4 +1,26 @@
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "EastarPreferences"
 include(":app")
-include(":pref_annotation")
-include(":pref_annotation_generator")
-include(":pref_annotation_internal")
+include(":prefs-annotations")
+include(":prefs-processor")
+include(":prefs-runtime")

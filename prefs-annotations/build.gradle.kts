@@ -1,0 +1,33 @@
+plugins {
+    alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.vanniktech.maven)
+}
+
+kotlin {
+    jvmToolchain(17)
+}
+
+mavenPublishing {
+    publishToMavenCentral()
+    signAllPublications()
+    coordinates("dev.eastar", "eastar-pref-annotation", libs.versions.version.get())
+    pom {
+        name.set("EastarPreferences Annotations")
+        description.set("KSP annotations for generating SharedPreferences/DataStore accessors.")
+        inceptionYear.set("2019")
+        url.set("https://github.com/eastar-dev/EastarPreferences")
+        licenses {
+            license {
+                name.set("The Apache License, Version 2.0")
+                url.set("http://www.apache.org/licenses/LICENSE-2.0.txt")
+                distribution.set("http://www.apache.org/licenses/LICENSE-2.0.txt")
+            }
+        }
+        developers { developer { id.set("eastar"); name.set("eastar Jeong"); url.set("https://git.eastar.dev") } }
+        scm {
+            url.set("https://github.com/eastar-dev/EastarPreferences")
+            connection.set("scm:git:git://github.com/eastar-dev/EastarPreferences.git")
+            developerConnection.set("scm:git:git://github.com/eastar-dev/EastarPreferences.git")
+        }
+    }
+}
