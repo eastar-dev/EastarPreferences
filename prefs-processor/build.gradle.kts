@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.jvm)
+    alias(libs.plugins.ksp)
     alias(libs.plugins.vanniktech.maven)
 }
 
@@ -9,6 +10,9 @@ dependencies {
     implementation(project(":prefs-annotations"))
     implementation(libs.symbol.processing.api)
     implementation(libs.kotlinpoet)
+    // @AutoService 로 META-INF/services SymbolProcessorProvider 등록을 자동 생성한다.
+    implementation(libs.auto.service.annotations)
+    ksp(libs.auto.service.ksp)
 }
 
 mavenPublishing {
